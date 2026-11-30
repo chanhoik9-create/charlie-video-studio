@@ -1,0 +1,335 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Charlie Video Studio</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  padding:18px;
+  background:#101827;
+  color:white;
+  font-family:Arial,sans-serif;
+}
+.container{max-width:650px;margin:auto}
+h1{text-align:center;color:#65b7ff}
+.subtitle{text-align:center;color:#aab8cc}
+.panel{
+  background:#1d293b;
+  padding:17px;
+  border-radius:14px;
+  margin:15px 0;
+}
+label{display:block;margin:13px 0 7px;font-weight:bold}
+input,select,button{
+  width:100%;
+  padding:13px;
+  border-radius:9px;
+  border:1px solid #52627a;
+  font-size:16px;
+}
+input,select{background:#fff;color:#111}
+button{
+  border:0;
+  background:#2586e8;
+  color:white;
+  font-weight:bold;
+  margin-top:12px;
+  cursor:pointer;
+}
+button:disabled{opacity:.5}
+.secondary{background:#52627a}
+.green{background:#159b69}
+canvas{
+  display:block;
+  width:100%;
+  max-height:520px;
+  object-fit:contain;
+  background:#000;
+  border-radius:12px;
+  margin:12px auto;
+}
+#photoList{color:#c8d6e8;font-size:14px}
+#status{color:#78dba8;text-align:center;min-height:25px}
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>CHARLIE VIDEO STUDIO</h1>
+<p class="subtitle">나만의 사진 영상 만들기</p>
+
+<div class="panel">
+<h3>① 사진 불러오기</h3>
+<label>사진 선택하기</label>
+<input type="file" id="photos" accept="image/*" multiple>
+<p id="photoList">선택된 사진이 없습니다.</p>
+</div>
+
+<div class="panel">
+<h3>② 영상 설정</h3>
+
+<label>영상 제목</label>
+<input id="title" type="text"
+value="Charlie's Beautiful Memories"
+placeholder="영상 제목을 입력하세요">
+
+<label>화면 비율</label>
+<select id="ratio">
+<option value="vertical">세로 영상 (9:16)</option>
+<option value="horizontal">가로 영상 (16:9)</option>
+<option value="square">정사각형 (1:1)</option>
+</select>
+
+<label>사진 한 장당 재생 시간</label>
+<select id="duration">
+<option value="2">2초</option>
+<option value="3" selected>3초</option>
+<option value="5">5초</option>
+<option value="7">7초</option>
+</select>
+</div>
+
+<div class="panel">
+<h3>③ 영상 미리보기</h3>
+<canvas id="canvas" width="720" height="1280"></canvas>
+<button class="secondary" id="previewBtn">미리보기 시작</button>
+</div>
+
+<div class="panel">
+<h3>④ 동영상 만들기</h3>
+<button class="green" id="makeBtn">동영상 만들기 및 저장</button>
+<p id="status">사진을 선택한 다음 시작하세요.</p>
+</div>
+
+</div>
+
+<script>
+const photosInput=document.getElementById('photos');
+const canvas=document.getElementById('canvas');
+const ctx=canvas.getContext('2d');
+const titleInput=document.getElementById('title');
+const ratioInput=document.getElementById('ratio');
+const durationInput=document.getElementById('duration');
+const statusText=document.getElementById('status');
+const previewBtn=document.getElementById('previewBtn');
+const makeBtn=document.getElementById('makeBtn');
+
+let images=[];
+let previewing=false;
+let previewStart=0;
+let animationFrame=null;
+
+function setSize(){
+  const ratio=ratioInput.value;
+  if(ratio==='horizontal'){
+    canvas.width=1280;
+    canvas.height=720;
+  }else if(ratio==='square'){
+    canvas.width=900;
+    canvas.height=900;
+  }else{
+    canvas.width=720;
+    canvas.height=1280;
+  }
+  drawFrame(0);
+}
+
+function drawFrame(index){
+  const w=canvas.width;
+  const h=canvas.height;
+
+  ctx.fillStyle='#101827';
+  ctx.fillRect(0,0,w,h);
+
+  if(images.length){
+    const img=images[index%images.length];
+    const scale=Math.max(w/img.width,h/img.height);
+    const iw=img.width*scale;
+    const ih=img.height*scale;
+    ctx.drawImage(img,(w-iw)/2,(h-ih)/2,iw,ih);
+  }
+
+  const title=titleInput.value.trim();
+  if(title){
+    const fontSize=Math.max(25,Math.round(w*0.055));
+    ctx.font='bold '+fontSize+'px Arial';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+
+    const y=h*0.84;
+    ctx.fillStyle='rgba(0,0,0,0.55)';
+    ctx.fillRect(0,y-fontSize*1.4,w,fontSize*2.8);
+
+    ctx.fillStyle='#ffffff';
+    ctx.fillText(title,w/2,y,w*0.9);
+  }
+
+  ctx.fillStyle='rgba(255,255,255,0.8)';
+  ctx.font=Math.max(15,w*0.022)+'px Arial';
+  ctx.textAlign='right';
+  ctx.fillText('CHARLIE VIDEO STUDIO',w-20,h-20);
+}
+
+photosInput.addEventListener('change',async()=>{
+  images=[];
+  const files=Array.from(photosInput.files)
+    .filter(file=>file.type.startsWith('image/'));
+
+  for(const file of files){
+    const url=URL.createObjectURL(file);
+    const img=new Image();
+    img.src=url;
+    await new Promise(resolve=>{
+      img.onload=resolve;
+      img.onerror=resolve;
+    });
+    if(img.complete && img.naturalWidth>0){
+      images.push(img);
+    }
+  }
+
+  document.getElementById('photoList').textContent=
+    images.length+'장의 사진이 선택되었습니다.';
+
+  statusText.textContent=images.length
+    ?'사진을 불러왔습니다. 미리보기를 확인하세요.'
+    :'사진을 불러오지 못했습니다.';
+
+  drawFrame(0);
+});
+
+function stopPreview(){
+  previewing=false;
+  if(animationFrame) cancelAnimationFrame(animationFrame);
+  previewBtn.textContent='미리보기 시작';
+}
+
+function previewLoop(now){
+  if(!previewing)return;
+  const seconds=Number(durationInput.value);
+  const index=Math.floor((now-previewStart)/1000/seconds)%images.length;
+  drawFrame(index);
+  animationFrame=requestAnimationFrame(previewLoop);
+}
+
+previewBtn.addEventListener('click',()=>{
+  if(!images.length){
+    statusText.textContent='먼저 사진을 선택하세요.';
+    return;
+  }
+
+  if(previewing){
+    stopPreview();
+    return;
+  }
+
+  previewing=true;
+  previewStart=performance.now();
+  previewBtn.textContent='미리보기 정지';
+  previewLoop(previewStart);
+});
+
+ratioInput.addEventListener('change',setSize);
+titleInput.addEventListener('input',()=>drawFrame(0));
+
+makeBtn.addEventListener('click',()=>{
+  if(!images.length){
+    statusText.textContent='먼저 사진을 선택하세요.';
+    return;
+  }
+
+  stopPreview();
+
+  if(!window.MediaRecorder ||
+     !canvas.captureStream){
+    statusText.textContent=
+      '현재 브라우저에서는 동영상 저장을 지원하지 않습니다.';
+    return;
+  }
+
+  const stream=canvas.captureStream(30);
+  let mimeType='';
+
+  if(MediaRecorder.isTypeSupported('video/webm;codecs=vp9')){
+    mimeType='video/webm;codecs=vp9';
+  }else if(MediaRecorder.isTypeSupported('video/webm')){
+    mimeType='video/webm';
+  }else{
+    statusText.textContent='지원되는 동영상 형식을 찾지 못했습니다.';
+    return;
+  }
+
+  let recorder;
+  try{
+    recorder=new MediaRecorder(stream,{mimeType});
+  }catch(error){
+    statusText.textContent='동영상 녹화를 시작할 수 없습니다.';
+    return;
+  }
+
+  const chunks=[];
+  const seconds=Number(durationInput.value);
+  const totalTime=images.length*seconds*1000;
+  const start=performance.now();
+
+  makeBtn.disabled=true;
+  statusText.textContent='동영상을 만들고 있습니다...';
+
+  recorder.ondataavailable=event=>{
+    if(event.data && event.data.size>0) chunks.push(event.data);
+  };
+
+  recorder.onstop=()=>{
+    const blob=new Blob(chunks,{type:'video/webm'});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');
+    link.href=url;
+    link.download='charlie-video.webm';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    stream.getTracks().forEach(track=>track.stop());
+
+    makeBtn.disabled=false;
+    statusText.textContent=
+      '완료! 동영상 파일 저장을 시작했습니다.';
+  };
+
+  recorder.onerror=()=>{
+    makeBtn.disabled=false;
+    statusText.textContent='동영상 제작 중 오류가 발생했습니다.';
+    stream.getTracks().forEach(track=>track.stop());
+  };
+
+  function recordFrame(now){
+    const elapsed=now-start;
+    const index=Math.min(
+      images.length-1,
+      Math.floor(elapsed/1000/seconds)
+    );
+    drawFrame(index);
+
+    if(elapsed<totalTime){
+      requestAnimationFrame(recordFrame);
+    }else{
+      setTimeout(()=>{
+        if(recorder.state==='recording') recorder.stop();
+      },200);
+    }
+  }
+
+  drawFrame(0);
+  recorder.start(1000);
+  requestAnimationFrame(recordFrame);
+});
+
+setSize();
+</script>
+</body>
+</html>
